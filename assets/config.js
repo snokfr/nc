@@ -6,6 +6,6 @@
  * No trailing slash. Leave it empty and the page saves only in the browser.
  */
 window.NC_CONFIG = {
-  workerUrl: "",
+  workerUrl: "https://nc.imsnokfr.workers.dev",
   modelLabel: "groq · gpt-oss-120b"
 };
