@@ -45,6 +45,7 @@
     openShareBtn: $("#openShareBtn"),
     shareLead: $("#shareLead"),
     toast: $("#toast"),
+    status: $("#status"),
     composerHint: $("#composerHint"),
     jump: $("#jumpBtn"),
     sharedBar: $("#sharedBar"),
@@ -76,9 +77,7 @@
   }
 
   function escapeText(text) {
-    return String(text).replace(/[&<>"']/g, function (c) {
-      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
-    });
+    return window.ncEscape(text);
   }
 
   function toast(message) {
@@ -410,7 +409,7 @@
     var foot = $(".msg__foot", node);
     var time = $("time", node);
     var pending = null;
-    var frame = 0;
+    var timer = 0;
 
     function paint(markdown) {
       text.innerHTML = window.renderMarkdown(markdown);
@@ -439,15 +438,16 @@
       set: function (markdown) {
         text.classList.add("msg__text--stream");
         pending = markdown;
-        if (frame) return;
-        frame = requestAnimationFrame(function () {
-          frame = 0;
+        if (timer) return;
+        // About eight redraws a second instead of sixty: long answers stay smooth.
+        timer = setTimeout(function () {
+          timer = 0;
           paint(pending);
           scrollBottom(false);
-        });
+        }, 120);
       },
       finish: function (markdown, at) {
-        if (frame) { cancelAnimationFrame(frame); frame = 0; }
+        if (timer) { clearTimeout(timer); timer = 0; }
         text.classList.remove("msg__text--stream");
         paint(markdown);
         stamp(at);
@@ -476,7 +476,13 @@
     el.jump.hidden = !far;
   }
 
-  el.thread.addEventListener("scroll", updateJump);
+  var jumpFrame = 0;
+  function updateJumpSoon() {
+    if (jumpFrame) return;
+    jumpFrame = requestAnimationFrame(function () { jumpFrame = 0; updateJump(); });
+  }
+
+  el.thread.addEventListener("scroll", updateJumpSoon);
   el.jump.addEventListener("click", function () { scrollBottom(true); });
 
   /* ---------------- composer ---------------- */
@@ -502,7 +508,12 @@
   }
 
   function stop() {
-    if (state.ctrl) state.ctrl.abort();
+    if (!state.ctrl) return;
+    var ctrl = state.ctrl;
+    state.ctrl = null;
+    ctrl.abort();
+    setBusy(false);
+    el.status.textContent = "Stopped.";
   }
 
   el.stopBtn.addEventListener("click", stop);
@@ -568,7 +579,8 @@
 
     var history = chat.messages
       .filter(function (m) { return m.role === "user" || m.role === "assistant"; })
-      .map(function (m) { return { role: m.role, content: m.content }; });
+      .map(function (m) { return { role: m.role, content: m.content }; })
+      .slice(-24);
 
     NC.chat(history, {
       signal: ctrl.signal,
@@ -581,6 +593,7 @@
       var text = answer || partial;
       if (!text) throw new Error("empty");
       bubble.finish(text);
+      el.status.textContent = "Answer ready.";
       chat.messages.push({ role: "assistant", content: text, ts: Date.now() });
       return saveChat();
     }).catch(function (err) {
@@ -595,6 +608,7 @@
         }
         return;
       }
+      el.status.textContent = "The answer did not arrive. A retry button is ready.";
       bubble.fail(err && err.message ? err.message : "That did not work. Try again.", function () {
         bubble.remove();
         runTurn();

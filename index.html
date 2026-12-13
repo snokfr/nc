@@ -37,7 +37,6 @@
 
     <div class="sidebar__foot">
       <button class="btn btn--foot" id="syncBtn" type="button">Sync code</button>
-      <a class="btn btn--foot" href="https://github.com/snokfr/nc" target="_blank" rel="noopener noreferrer">Source</a>
       <p class="storage" id="storageBadge">Loading…</p>
     </div>
   </aside>
@@ -75,7 +74,8 @@
         </div>
         <p class="empty__hint">Free AI · No signup · Saves under your sync code</p>
       </div>
-      <div class="messages" id="messages" role="log" aria-live="polite" aria-label="Conversation"></div>
+      <div class="messages" id="messages" role="log" aria-live="off" aria-label="Conversation"></div>
+      <p class="sr-only" id="status" role="status" aria-live="polite"></p>
     </div>
 
     <div class="composer-wrap">
@@ -138,7 +138,7 @@
       <code id="shareLinkText">…</code>
       <button class="btn btn--small" id="copyShareBtn" type="button">Copy</button>
     </div>
-    <p class="muted">The copy stays online while the chat exists. Delete the chat to remove it.</p>
+    <p class="muted">A copy is saved when you make the link, so later messages do not appear in it. If you delete the chat, the link stops working.</p>
     <div class="sheet__row">
       <a class="btn btn--ghost" id="openShareBtn" href="#" target="_blank" rel="noopener noreferrer">Open link</a>
       <button class="btn btn--primary" type="button" data-close>Done</button>

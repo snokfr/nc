@@ -272,29 +272,35 @@
     return html + "</tbody></table></div>";
   }
 
+  // Builds real nested lists: a deeper item becomes a child of the item above.
   function list(run) {
     var ordered = /^\s*\d/.test(run[0]);
-    var html = ordered ? "<ol>" : "<ul>";
-    var depth = 0;
-    var itemOpen = false;
+    var roots = [];
+    var stack = [{ indent: -1, children: roots }];
+    var current = null;
 
     run.forEach(function (line) {
       var m = /^(\s*)(?:[-*+]|\d{1,2}[.)])\s+(.*)$/.exec(line);
-      if (m) {
-        var indent = Math.min(Math.floor(m[1].length / 2), 2);
-        while (indent > depth) { html += ordered ? "<ol>" : "<ul>"; depth += 1; }
-        while (indent < depth) { html += "</li>" + (ordered ? "</ol>" : "</ul>"); depth -= 1; }
-        if (itemOpen) html += "</li>";
-        html += "<li>" + inline(m[2].trim());
-        itemOpen = true;
-      } else if (itemOpen) {
-        html += "<br>" + inline(line.trim());
+      if (!m) {
+        if (current) current.text += "<br>" + inline(line.trim());
+        return;
       }
+      var indent = m[1].length;
+      while (stack.length > 1 && indent <= stack[stack.length - 1].indent) stack.pop();
+      var node = { text: inline(m[2].trim()), children: [] };
+      stack[stack.length - 1].children.push(node);
+      stack.push({ indent: indent, children: node.children });
+      current = node;
     });
 
-    if (itemOpen) html += "</li>";
-    while (depth > 0) { html += ordered ? "</ol>" : "</ul>"; depth -= 1; }
-    return html + (ordered ? "</ol>" : "</ul>");
+    function render(nodes) {
+      var tag = ordered ? "ol" : "ul";
+      return "<" + tag + ">" + nodes.map(function (node) {
+        return "<li>" + node.text + (node.children.length ? render(node.children) : "") + "</li>";
+      }).join("") + "</" + tag + ">";
+    }
+
+    return render(roots);
   }
 
   window.renderMarkdown = renderMarkdown;

@@ -31,10 +31,12 @@ const WINDOW_MS = 60_000;
 const WINDOW_MAX = 12;
 
 const SYSTEM = [
-  "You are nc, a friendly assistant for questions and code.",
+  "You are nc, a friendly assistant for questions, code and school work.",
   "Answer in short paragraphs, in plain words.",
   "Put all code in fenced blocks with a language tag, for example ```js.",
   "After a code block, say in one or two sentences what it does.",
+  "For school work, explain the steps and show the working so the student learns.",
+  "Do not write homework for a student to hand in as their own. Help them write it in their own words.",
   "If you are not sure of something, say so."
 ].join(" ");
 
@@ -85,6 +87,7 @@ export default {
 
       return reply({ error: "not-found" }, 404, origin, true);
     } catch (err) {
+      console.error("nc worker error", err && err.stack ? err.stack : err);
       return reply({ error: "server" }, 500, origin, true);
     }
   }
@@ -324,6 +327,8 @@ async function makeShare(request, env, origin, id) {
   const chat = JSON.parse(raw);
   const shareId = randomId(10);
   await env.CHATS.put(`s:${shareId}`, JSON.stringify({
+    uid,
+    chatId: id,
     title: chat.title,
     messages: chat.messages,
     createdAt: Date.now()
@@ -338,7 +343,21 @@ async function readShare(env, shareId, origin) {
 
   const raw = await env.CHATS.get(`s:${shareId}`);
   if (!raw) return reply({ error: "missing" }, 404, origin, true);
-  return reply({ chat: JSON.parse(raw) }, 200, origin, true);
+
+  const share = JSON.parse(raw);
+
+  // A share dies with its chat. If the chat is gone, the link is gone too.
+  if (share.uid && share.chatId) {
+    const owner = await env.CHATS.get(`c:${share.uid}:${share.chatId}`);
+    if (!owner) {
+      await env.CHATS.delete(`s:${shareId}`).catch(() => {});
+      return reply({ error: "missing" }, 404, origin, true);
+    }
+  }
+
+  return reply({
+    chat: { title: share.title, messages: share.messages, createdAt: share.createdAt }
+  }, 200, origin, true);
 }
 
 function randomId(bytes) {

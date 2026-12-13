@@ -95,7 +95,7 @@ work locally too once `workerUrl` is set.
   free quota through your page. The Worker has a best-effort limit of 12 requests
   per minute per address and a 2048-token answer cap.
 - Chats are stored as plain text on Cloudflare. Do not paste secrets into a chat.
-- A share link is public to anyone who has it. Delete the chat to drop its copy.
+- A share link is public to anyone who has it. A copy is saved when you make the link, so later messages do not show in it. Delete the chat and the link stops working.
 - The sync code is the whole key to your chats. Anyone with it can read them.
 
 ## Files
@@ -109,6 +109,13 @@ assets/markdown.js    safe markdown and code highlighting
 assets/config.js      the one line you edit: the Worker address
 proxy/worker.js       the Cloudflare Worker
 ```
+
+## Text only, for now
+
+The page sends text only. The free model `openai/gpt-oss-120b` does not read images.
+Groq has a free vision model, `qwen/qwen3.8-27b`, that takes up to three images per
+request, and each image counts as about 2,048 tokens against the free 8,000 tokens
+per minute. Adding images means a model switch, an upload button and a size limit.
 
 ## Change the model
 
