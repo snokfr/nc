@@ -89,8 +89,8 @@ work locally too once `workerUrl` is set.
 
 ## Limits you should know
 
-- Groq free is **1,000 requests a day** for the whole page, not per visitor.
-- KV free is **1,000 writes a day** and 100,000 reads a day. One turn is about two writes.
+- Groq free is **1,000 requests a day** for the whole page, not per visitor. Each sent message is one request.
+- KV free is **1,000 writes a day** and 100,000 reads a day. One turn is about four writes, so roughly 250 turns a day on the free plan.
 - A Worker hides the key from visitors. It does not stop someone from using your
   free quota through your page. The Worker has a best-effort limit of 12 requests
   per minute per address and a 2048-token answer cap.

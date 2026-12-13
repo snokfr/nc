@@ -20,6 +20,7 @@
     <div class="sidebar__top">
       <div class="brand" aria-hidden="true">
         <span class="brand__mark">nc</span>
+        <span class="brand__word">chat</span>
       </div>
       <button class="btn btn--icon sidebar__close" id="closeSidebar" type="button" aria-label="Close chat list">✕</button>
     </div>
@@ -72,12 +73,17 @@
             Explain how a hash map works, in simple words.
           </button>
         </div>
+        <p class="empty__hint">Free AI · No signup · Saves under your sync code</p>
       </div>
       <div class="messages" id="messages" role="log" aria-live="polite" aria-label="Conversation"></div>
     </div>
 
     <div class="composer-wrap">
       <div class="notice" id="notice" hidden></div>
+      <div class="sharedbar" id="sharedBar" hidden>
+        <p>You are reading a shared copy of a chat.</p>
+        <button class="btn btn--primary" id="sharedNewBtn" type="button">Start a new chat</button>
+      </div>
       <form class="composer" id="composer" autocomplete="off">
         <label class="sr-only" for="input">Your message</label>
         <textarea id="input" rows="1" placeholder="Ask anything, or paste code…" ></textarea>
@@ -91,6 +97,10 @@
       <p class="composer__hint" id="composerHint">Enter to send · Shift + Enter for a new line</p>
     </div>
   </main>
+
+  <button class="jump" id="jumpBtn" type="button" aria-label="Go to the newest message" hidden>
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 5v14M12 19l-6-6M12 19l6-6" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </button>
 </div>
 
 <dialog class="sheet" id="syncDialog" aria-labelledby="syncTitle">
@@ -132,6 +142,20 @@
     <div class="sheet__row">
       <a class="btn btn--ghost" id="openShareBtn" href="#" target="_blank" rel="noopener noreferrer">Open link</a>
       <button class="btn btn--primary" type="button" data-close>Done</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog class="sheet sheet--small" id="confirmDialog" aria-labelledby="confirmTitle">
+  <div class="sheet__head">
+    <h2 id="confirmTitle">Are you sure?</h2>
+    <button class="btn btn--icon" type="button" data-close aria-label="Close">✕</button>
+  </div>
+  <div class="sheet__body">
+    <p class="sheet__lead" id="confirmText"></p>
+    <div class="sheet__row sheet__row--end">
+      <button class="btn btn--ghost" type="button" id="confirmNo">Cancel</button>
+      <button class="btn btn--danger-solid" type="button" id="confirmYes">Delete</button>
     </div>
   </div>
 </dialog>

@@ -45,7 +45,14 @@
     openShareBtn: $("#openShareBtn"),
     shareLead: $("#shareLead"),
     toast: $("#toast"),
-    composerHint: $("#composerHint")
+    composerHint: $("#composerHint"),
+    jump: $("#jumpBtn"),
+    sharedBar: $("#sharedBar"),
+    sharedNewBtn: $("#sharedNewBtn"),
+    confirmDialog: $("#confirmDialog"),
+    confirmText: $("#confirmText"),
+    confirmYes: $("#confirmYes"),
+    confirmNo: $("#confirmNo")
   };
 
   var state = {
@@ -55,7 +62,7 @@
     busy: false,
     ctrl: null,
     mode: "chat",
-    render: null
+    turn: 0
   };
 
   var coarse = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
@@ -81,6 +88,30 @@
     toast._timer = setTimeout(function () { el.toast.hidden = true; }, 2200);
   }
 
+  var confirmResolve = null;
+
+  function askConfirm(options) {
+    var opts = options || {};
+    $("#confirmTitle").textContent = opts.title || "Are you sure?";
+    el.confirmText.textContent = opts.text || "";
+    el.confirmYes.textContent = opts.confirmLabel || "Delete";
+    el.confirmYes.className = "btn " + (opts.safe ? "btn--primary" : "btn--danger-solid");
+    openDialog(el.confirmDialog);
+    return new Promise(function (resolve) { confirmResolve = resolve; });
+  }
+
+  function settleConfirm(value) {
+    if (!confirmResolve) return;
+    var resolve = confirmResolve;
+    confirmResolve = null;
+    if (el.confirmDialog.open) el.confirmDialog.close();
+    resolve(value);
+  }
+
+  el.confirmYes.addEventListener("click", function () { settleConfirm(true); });
+  el.confirmNo.addEventListener("click", function () { settleConfirm(false); });
+  el.confirmDialog.addEventListener("close", function () { settleConfirm(false); });
+
   function shortDate(value) {
     var date = new Date(value || Date.now());
     var today = new Date();
@@ -89,10 +120,7 @@
     return date.toLocaleDateString([], { day: "numeric", month: "short" });
   }
 
-  function copyText(text) {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      return navigator.clipboard.writeText(text);
-    }
+  function legacyCopy(text) {
     return new Promise(function (resolve) {
       var area = document.createElement("textarea");
       area.value = text;
@@ -104,6 +132,13 @@
       document.body.removeChild(area);
       resolve();
     });
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).catch(function () { return legacyCopy(text); });
+    }
+    return legacyCopy(text);
   }
 
   /* ---------------- theme ---------------- */
@@ -211,7 +246,10 @@
     input.focus();
     input.select();
 
+    var settled = false;
     var done = function (save) {
+      if (settled) return;
+      settled = true;
       var value = input.value.trim();
       if (save && value) {
         row.title = value;
@@ -242,13 +280,19 @@
   function removeChat(id) {
     var row = state.chats.filter(function (item) { return item.id === id; })[0];
     var name = row && row.title ? row.title : "this chat";
-    if (!window.confirm('Delete "' + name + '"? This cannot be undone.')) return;
-    NC.store.remove(id).then(function () {
-      state.chats = state.chats.filter(function (item) { return item.id !== id; });
-      if (state.chat && state.chat.id === id) resetChat();
-      renderList();
-      toast("Chat deleted");
-    }).catch(function (err) { toast(err.message || "Could not delete"); });
+    askConfirm({
+      title: "Delete this chat?",
+      text: 'Chat "' + name + '" will be removed for good. This cannot be undone.',
+      confirmLabel: "Delete"
+    }).then(function (yes) {
+      if (!yes) return;
+      NC.store.remove(id).then(function () {
+        state.chats = state.chats.filter(function (item) { return item.id !== id; });
+        if (state.chat && state.chat.id === id) resetChat();
+        renderList();
+        toast("Chat deleted");
+      }).catch(function (err) { toast(err.message || "Could not delete"); });
+    });
   }
 
   /* ---------------- chats ---------------- */
@@ -266,19 +310,28 @@
     return { id: uid(), title: "New chat", messages: [], updatedAt: Date.now(), draft: true };
   }
 
+  function exitShared() {
+    if (state.mode !== "shared" && !document.body.classList.contains("shared")) return;
+    state.mode = "chat";
+    document.body.classList.remove("shared");
+    el.composer.hidden = false;
+    el.sharedBar.hidden = true;
+    el.composerHint.hidden = false;
+    el.shareBtn.disabled = false;
+    $(".tag", document).textContent = NC.modelLabel;
+    if (/^#s=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
+  }
+
   function ensureChat() {
     if (!state.chat) state.chat = freshChat();
-    if (state.mode === "shared") {
-      state.mode = "chat";
-      location.hash = "";
-      document.body.classList.remove("shared");
-      el.composer.hidden = false;
-    }
+    exitShared();
     return state.chat;
   }
 
   function newChat() {
     if (state.busy) stop();
+    state.turn += 1;
+    exitShared();
     resetChat();
     state.chat = freshChat();
     el.empty.hidden = false;
@@ -290,6 +343,7 @@
 
   function openChat(id) {
     if (state.busy) stop();
+    state.turn += 1;
     NC.store.get(id).then(function (chat) {
       if (!chat) { toast("That chat is not there any more."); return; }
       state.chat = chat;
@@ -297,7 +351,7 @@
       state.chat.messages = chat.messages || [];
       el.messages.innerHTML = "";
       state.chat.messages.forEach(function (message) {
-        addMessage(message.role, message.content);
+        addMessage(message.role, message.content, { ts: message.ts });
       });
       el.empty.hidden = state.chat.messages.length > 0;
       el.chatTitle.textContent = state.chat.title || "New chat";
@@ -335,7 +389,8 @@
 
   /* ---------------- messages ---------------- */
 
-  function addMessage(role, content) {
+  function addMessage(role, content, meta) {
+    var info = meta || {};
     var node = document.createElement("article");
     node.className = "msg msg--" + role;
 
@@ -343,14 +398,17 @@
       node.innerHTML = '<div class="msg__bubble"></div>';
       $(".msg__bubble", node).textContent = content;
       el.messages.appendChild(node);
-      return { node: node, set: function () {} };
+      return { node: node, set: function () {}, finish: function () {}, remove: function () { node.remove(); } };
     }
 
     node.innerHTML =
       '<div class="msg__avatar" aria-hidden="true">nc</div>' +
-      '<div class="msg__body"><div class="msg__text"></div></div>';
+      '<div class="msg__body"><div class="msg__text"></div>' +
+      '<div class="msg__foot" hidden><time></time><button class="msg__copy" type="button">Copy</button></div></div>';
 
     var text = $(".msg__text", node);
+    var foot = $(".msg__foot", node);
+    var time = $("time", node);
     var pending = null;
     var frame = 0;
 
@@ -358,14 +416,28 @@
       text.innerHTML = window.renderMarkdown(markdown);
     }
 
-    if (content) paint(content);
-    else text.innerHTML = '<div class="thinking" aria-label="The AI is writing"><span></span><span></span><span></span></div>';
+    function stamp(value) {
+      time.textContent = new Date(value || Date.now()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      foot.hidden = false;
+    }
+
+    $(".msg__copy", node).addEventListener("click", function () {
+      copyText(text.textContent).then(function () { toast("Answer copied"); });
+    });
+
+    if (content) {
+      paint(content);
+      stamp(info.ts);
+    } else {
+      text.innerHTML = '<div class="thinking" aria-label="The AI is writing"><span></span><span></span><span></span></div>';
+    }
 
     el.messages.appendChild(node);
 
     return {
       node: node,
       set: function (markdown) {
+        text.classList.add("msg__text--stream");
         pending = markdown;
         if (frame) return;
         frame = requestAnimationFrame(function () {
@@ -374,12 +446,15 @@
           scrollBottom(false);
         });
       },
-      finish: function (markdown) {
+      finish: function (markdown, at) {
         if (frame) { cancelAnimationFrame(frame); frame = 0; }
+        text.classList.remove("msg__text--stream");
         paint(markdown);
+        stamp(at);
         scrollBottom(false);
       },
       fail: function (message, onRetry) {
+        text.classList.remove("msg__text--stream");
         text.innerHTML =
           '<div class="errcard"><p></p><button class="btn btn--small" type="button">Try again</button></div>';
         $("p", text).textContent = message;
@@ -393,7 +468,16 @@
     var thread = el.thread;
     var near = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 160;
     if (force || near) thread.scrollTop = thread.scrollHeight;
+    if (force) el.jump.hidden = true;
   }
+
+  function updateJump() {
+    var far = el.thread.scrollHeight - el.thread.scrollTop - el.thread.clientHeight > 320;
+    el.jump.hidden = !far;
+  }
+
+  el.thread.addEventListener("scroll", updateJump);
+  el.jump.addEventListener("click", function () { scrollBottom(true); });
 
   /* ---------------- composer ---------------- */
 
@@ -419,7 +503,6 @@
 
   function stop() {
     if (state.ctrl) state.ctrl.abort();
-    if (state.render && state.render._stopDemo) state.render._stopDemo();
   }
 
   el.stopBtn.addEventListener("click", stop);
@@ -474,6 +557,7 @@
   function runTurn() {
     var chat = state.chat;
     if (!chat) return;
+    var turn = ++state.turn;
     setBusy(true);
     setNotice("");
 
@@ -493,12 +577,14 @@
         bubble.set(full);
       }
     }).then(function (answer) {
+      if (state.turn !== turn) return;
       var text = answer || partial;
       if (!text) throw new Error("empty");
       bubble.finish(text);
       chat.messages.push({ role: "assistant", content: text, ts: Date.now() });
       return saveChat();
     }).catch(function (err) {
+      if (state.turn !== turn) return;
       if (err && err.name === "AbortError") {
         if (partial) {
           bubble.finish(partial);
@@ -517,6 +603,7 @@
         setNotice("The AI is not connected. Add your Worker address to assets/config.js.");
       }
     }).then(function () {
+      if (state.turn !== turn) return;
       state.ctrl = null;
       setBusy(false);
       scrollBottom(false);
@@ -581,11 +668,18 @@
 
   el.newCodeBtn.addEventListener("click", function () {
     if (NC.demo) { toast("Demo mode keeps its own chats"); return; }
-    if (!window.confirm("Make a new code? Your current chats stay under the old code, and this page will start empty.")) return;
-    state.code = NC.newCode();
-    el.syncCodeText.textContent = state.code;
-    resetChat();
-    loadChats();
+    askConfirm({
+      title: "Make a new code?",
+      text: "Your current chats stay under the old code. This page starts empty and saves under the new code.",
+      confirmLabel: "Make new code",
+      safe: true
+    }).then(function (yes) {
+      if (!yes) return;
+      state.code = NC.newCode();
+      el.syncCodeText.textContent = state.code;
+      resetChat();
+      loadChats();
+    });
   });
 
   $$("[data-close]").forEach(function (button) {
@@ -642,12 +736,13 @@
       state.chat = null;
       el.messages.innerHTML = "";
       (chat.messages || []).forEach(function (message) {
-        addMessage(message.role, message.content);
+        addMessage(message.role, message.content, { ts: message.ts });
       });
       el.empty.hidden = true;
       el.chatTitle.textContent = chat.title || "Shared chat";
       el.composer.hidden = true;
-      el.composerHint.textContent = "You are reading a shared copy. Start a new chat to ask your own questions.";
+      el.composerHint.hidden = true;
+      el.sharedBar.hidden = false;
       el.shareBtn.disabled = true;
       document.body.classList.add("shared");
       $(".tag", document).textContent = "shared";
@@ -682,14 +777,28 @@
 
     if (coarse) el.composerHint.textContent = "Tap send to post your message";
 
+    if (!NC.hasWorker && !NC.demo) {
+      setNotice("The AI is not connected yet. Add your Worker address in assets/config.js. Until then, chats save in this browser only.");
+    }
+
     var shared = /#s=([a-zA-Z0-9]{6,32})/.exec(location.hash);
     if (shared) {
       openShared(shared[1]);
     }
 
     loadChats();
+    updateJump();
     el.input.focus();
   }
+
+  $$("dialog.sheet").forEach(function (dialog) {
+    dialog.addEventListener("click", function (event) {
+      if (event.target !== dialog) return;
+      var box = dialog.getBoundingClientRect();
+      var outside = event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
+      if (outside) dialog.close();
+    });
+  });
 
   window.addEventListener("hashchange", function () {
     var shared = /#s=([a-zA-Z0-9]{6,32})/.exec(location.hash);
@@ -708,6 +817,7 @@
   });
 
   el.newChatBtn.addEventListener("click", newChat);
+  el.sharedNewBtn.addEventListener("click", function () { newChat(); });
 
   start();
 })();
