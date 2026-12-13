@@ -50,6 +50,9 @@
     jump: $("#jumpBtn"),
     sharedBar: $("#sharedBar"),
     sharedNewBtn: $("#sharedNewBtn"),
+    searchInput: $("#searchInput"),
+    searchClear: $("#searchClear"),
+    deleteAllBtn: $("#deleteAllBtn"),
     confirmDialog: $("#confirmDialog"),
     confirmText: $("#confirmText"),
     confirmYes: $("#confirmYes"),
@@ -63,7 +66,8 @@
     busy: false,
     ctrl: null,
     mode: "chat",
-    turn: 0
+    turn: 0,
+    query: ""
   };
 
   var coarse = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
@@ -165,6 +169,20 @@
     if (open) el.closeSidebar.focus();
   }
 
+  el.searchInput.addEventListener("input", function () {
+    state.query = el.searchInput.value;
+    el.searchClear.hidden = !state.query;
+    renderList();
+  });
+
+  el.searchClear.addEventListener("click", function () {
+    el.searchInput.value = "";
+    state.query = "";
+    el.searchClear.hidden = true;
+    renderList();
+    el.searchInput.focus();
+  });
+
   el.openSidebar.addEventListener("click", function () { openSidebar(true); });
   el.closeSidebar.addEventListener("click", function () { openSidebar(false); });
   el.backdrop.addEventListener("click", function () { openSidebar(false); });
@@ -173,8 +191,17 @@
 
   function renderList() {
     el.chatList.innerHTML = "";
+    var q = state.query.trim().toLowerCase();
     var chats = state.chats.slice().sort(function (a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); });
+    if (q) {
+      chats = chats.filter(function (row) {
+        return String(row.title || "").toLowerCase().indexOf(q) !== -1;
+      });
+    }
     el.chatListEmpty.hidden = chats.length > 0;
+    el.chatListEmpty.textContent = q && chats.length === 0
+      ? 'No chat matches "' + state.query.trim() + '".'
+      : "No chats yet. Your first chat shows up here.";
 
     chats.forEach(function (row) {
       var node = document.createElement("div");
@@ -356,6 +383,7 @@
       el.chatTitle.textContent = state.chat.title || "New chat";
       el.shareBtn.disabled = false;
       renderList();
+      showRegenerate();
       scrollBottom(true);
       if (window.innerWidth <= 860) openSidebar(false);
     }).catch(function (err) {
@@ -401,7 +429,7 @@
     }
 
     node.innerHTML =
-      '<div class="msg__avatar" aria-hidden="true">nc</div>' +
+      '<div class="msg__avatar" aria-hidden="true">JJ</div>' +
       '<div class="msg__body"><div class="msg__text"></div>' +
       '<div class="msg__foot" hidden><time></time><button class="msg__copy" type="button">Copy</button></div></div>';
 
@@ -485,6 +513,35 @@
   el.thread.addEventListener("scroll", updateJumpSoon);
   el.jump.addEventListener("click", function () { scrollBottom(true); });
 
+  function clearRegenerate() {
+    var row = $(".regen", el.messages);
+    if (row) row.remove();
+  }
+
+  function showRegenerate() {
+    clearRegenerate();
+    if (!state.chat || state.mode === "shared") return;
+    var msgs = state.chat.messages;
+    if (!msgs || !msgs.length || msgs[msgs.length - 1].role !== "assistant") return;
+
+    var row = document.createElement("div");
+    row.className = "regen";
+    row.innerHTML = '<button class="btn btn--small" type="button">↻ Regenerate answer</button>';
+    $("button", row).addEventListener("click", regenerate);
+    el.messages.appendChild(row);
+  }
+
+  function regenerate() {
+    if (state.busy) stop();
+    var msgs = state.chat && state.chat.messages;
+    if (!msgs || !msgs.length || msgs[msgs.length - 1].role !== "assistant") return;
+    msgs.pop();
+    var nodes = el.messages.querySelectorAll(".msg--assistant");
+    if (nodes.length) nodes[nodes.length - 1].remove();
+    clearRegenerate();
+    runTurn();
+  }
+
   /* ---------------- composer ---------------- */
 
   function autosize() {
@@ -557,6 +614,7 @@
     var chat = ensureChat();
     el.empty.hidden = true;
     state.mode = "chat";
+    clearRegenerate();
 
     chat.messages.push({ role: "user", content: text, ts: Date.now() });
     addMessage("user", text);
@@ -595,6 +653,7 @@
       bubble.finish(text);
       el.status.textContent = "Answer ready.";
       chat.messages.push({ role: "assistant", content: text, ts: Date.now() });
+      showRegenerate();
       return saveChat();
     }).catch(function (err) {
       if (state.turn !== turn) return;
@@ -602,6 +661,7 @@
         if (partial) {
           bubble.finish(partial);
           chat.messages.push({ role: "assistant", content: partial, ts: Date.now() });
+          showRegenerate();
           saveChat();
         } else {
           bubble.remove();
@@ -693,6 +753,33 @@
       el.syncCodeText.textContent = state.code;
       resetChat();
       loadChats();
+    });
+  });
+
+  el.deleteAllBtn.addEventListener("click", function () {
+    if (NC.demo) { toast("Demo mode keeps its own chats"); return; }
+    var count = state.chats.length;
+    if (!count) { toast("There are no chats to delete"); return; }
+
+    askConfirm({
+      title: "Delete all chats?",
+      text: "All " + count + " chats under this code will be removed, and every share link for them stops working. This cannot be undone.",
+      confirmLabel: "Delete all"
+    }).then(function (yes) {
+      if (!yes) return;
+      if (state.busy) stop();
+      NC.store.removeAll().then(function () {
+        state.chats = [];
+        state.query = "";
+        el.searchInput.value = "";
+        el.searchClear.hidden = true;
+        renderList();
+        resetChat();
+        if (el.syncDialog.open) el.syncDialog.close();
+        toast("All chats deleted");
+      }).catch(function (err) {
+        toast(err && err.message ? err.message : "Could not delete the chats");
+      });
     });
   });
 

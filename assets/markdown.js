@@ -11,7 +11,7 @@
   var ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 
   function esc(value) {
-    return String(value).replace(/[&<>"']/g, function (c) { return ESC[c]; });
+    return String(value == null ? "" : value).replace(/[&<>"']/g, function (c) { return ESC[c]; });
   }
 
   /* ---------- highlighter ---------- */
@@ -167,12 +167,16 @@
   /* ---------- blocks ---------- */
 
   function codeBlock(code, lang) {
+    var body = String(code == null ? "" : code).replace(/\n+$/, "");
+    if (!body.trim()) return "";
     var label = String(lang || "text").toLowerCase() || "text";
+    var painted = highlight(body, label);
+    if (typeof painted !== "string" || !painted) painted = esc(body);
     return (
       '<div class="cb">' +
         '<div class="cb__head"><span class="cb__lang">' + esc(label) + "</span>" +
         '<button class="cb__copy" type="button" data-copy>Copy</button></div>' +
-        "<pre><code>" + highlight(code.replace(/\n+$/, ""), label) + "</code></pre>" +
+        "<pre><code>" + painted + "</code></pre>" +
       "</div>"
     );
   }
@@ -230,11 +234,17 @@
 
       if (/^\s*(?:[-*+]|\d{1,2}[.)])\s+/.test(line)) {
         var run = [];
-        while (i < lines.length && (/^\s*(?:[-*+]|\d{1,2}[.)])\s+/.test(lines[i]) || (/^\s{2,}\S/.test(lines[i]) && lines[i].trim()))) {
-          run.push(lines[i]);
+        while (i < lines.length) {
+          var probe = lines[i];
+          // A code fence ends the list, so the fence renders as real code.
+          if (/^\s*(`{3,}|~{3,})/.test(probe)) break;
+          var isItem = /^\s*(?:[-*+]|\d{1,2}[.)])\s+/.test(probe);
+          var isMore = /^\s{2,}\S/.test(probe);
+          if (!isItem && !isMore) break;
+          run.push(probe);
           i += 1;
         }
-        out.push(list(run));
+        if (run.length) out.push(list(run));
         continue;
       }
 

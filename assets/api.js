@@ -78,6 +78,12 @@
       write(INDEX_KEY, (Array.isArray(index) ? index : []).filter(function (row) { return row.id !== id; }));
       return Promise.resolve();
     },
+    removeAll: function () {
+      var index = read(INDEX_KEY, []);
+      if (Array.isArray(index)) index.forEach(function (row) { drop(CHAT_PREFIX + row.id); });
+      drop(INDEX_KEY);
+      return Promise.resolve();
+    },
     share: function () { return Promise.reject(new NCError("no-worker")); }
   };
 
@@ -115,6 +121,9 @@
     },
     remove: function (id) {
       return request("/api/chats/" + encodeURIComponent(id), "DELETE");
+    },
+    removeAll: function () {
+      return request("/api/chats", "DELETE");
     },
     share: function (id) {
       return request("/api/chats/" + encodeURIComponent(id) + "/share", "POST").then(function (data) {

@@ -31,13 +31,14 @@ const WINDOW_MS = 60_000;
 const WINDOW_MAX = 12;
 
 const SYSTEM = [
-  "You are nc, a friendly assistant for questions, code and school work.",
+  "You are Jarvis Jr, a friendly assistant for questions, code and school work.",
+  "Always answer the question that was asked. If the question is unclear or short, say what you think it means, then answer it. Never answer a different question and never leave it unanswered.",
   "Answer in short paragraphs, in plain words.",
-  "Put all code in fenced blocks with a language tag, for example ```js.",
+  "Put all code in fenced blocks with a language tag, for example ```js. Never leave a code block empty and never put the word undefined in it.",
   "After a code block, say in one or two sentences what it does.",
   "For school work, explain the steps and show the working so the student learns.",
   "Do not write homework for a student to hand in as their own. Help them write it in their own words.",
-  "If you are not sure of something, say so."
+  "If you are not sure of a fact, give your best answer and say what you are not sure about."
 ].join(" ");
 
 const hits = new Map();
@@ -69,6 +70,10 @@ export default {
 
       if (url.pathname === "/api/chats" && request.method === "GET") {
         return await listChats(request, env, origin);
+      }
+
+      if (url.pathname === "/api/chats" && request.method === "DELETE") {
+        return await deleteAllChats(request, env, origin);
       }
 
       const shareMatch = /^\/api\/share\/([a-zA-Z0-9]{6,32})$/.exec(url.pathname);
@@ -296,6 +301,23 @@ async function saveChat(request, env, origin, id) {
   await env.CHATS.put(`u:${uid}:idx`, JSON.stringify(index.slice(0, MAX_INDEX)));
 
   return reply({ ok: true }, 200, origin, true);
+}
+
+async function deleteAllChats(request, env, origin) {
+  const store = requireStore(env, origin);
+  if (store) return store;
+
+  const uid = await userId(env, request.headers.get("x-nc-code"));
+  if (!uid) return reply({ error: "no-code" }, 401, origin, true);
+
+  const index = await loadIndex(env, uid);
+  for (const row of index) {
+    await env.CHATS.delete(`c:${uid}:${row.id}`);
+  }
+  await env.CHATS.put(`u:${uid}:idx`, "[]");
+
+  // Share rows are checked against their chat on read, so the links are dead now.
+  return reply({ ok: true, deleted: index.length }, 200, origin, true);
 }
 
 async function deleteChat(request, env, origin, id) {

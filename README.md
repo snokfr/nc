@@ -1,12 +1,21 @@
-# nc
+# Jarvis Jr
 
-A small AI chat for questions and code. It runs on GitHub Pages, and one free
-Cloudflare Worker holds the AI key and the saved chats.
+A small AI chat for questions, code and school work. It runs on GitHub Pages,
+and one free Cloudflare Worker holds the AI key and the saved chats.
 
 - Live page: https://snokfr.github.io/nc/
 - No signup. Nobody pastes a key.
 - Chats save under a private sync code, so a phone and a laptop share them.
 - Free AI: Groq.
+
+What the page does:
+
+- Streams answers with code blocks, colours and a copy button.
+- Keeps chats in a sidebar with search, rename and delete.
+- Regenerates an answer with one click.
+- Deletes every chat under your sync code with one button.
+- Shares a chat as a read-only link. The link dies when you delete the chat.
+- Has a light and a dark theme, and works on a phone.
 
 ## How it is built
 
