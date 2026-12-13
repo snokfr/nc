@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>nc — AI chat for questions and code</title>
+<meta name="description" content="nc is a small AI chat for answers and code. No signup. Your chats save under a private sync code.">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0a0b0d">
+<meta property="og:title" content="nc — AI chat for questions and code">
+<meta property="og:description" content="A small chat page for answers and code. No signup.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%237c8cff'/%3E%3Ctext x='32' y='43' font-family='system-ui,sans-serif' font-size='27' font-weight='700' text-anchor='middle' fill='%230a0b0d'%3Enc%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+
+<div class="app">
+
+  <aside class="sidebar" id="sidebar" aria-label="Your chats">
+    <div class="sidebar__top">
+      <div class="brand" aria-hidden="true">
+        <span class="brand__mark">nc</span>
+      </div>
+      <button class="btn btn--icon sidebar__close" id="closeSidebar" type="button" aria-label="Close chat list">✕</button>
+    </div>
+
+    <button class="btn btn--new" id="newChatBtn" type="button">
+      <span class="plus" aria-hidden="true">+</span> New chat
+    </button>
+
+    <div class="sidebar__section">
+      <div class="sidebar__label">Chats</div>
+      <div class="chatlist" id="chatList" role="list"></div>
+      <p class="chatlist__empty" id="chatListEmpty">No chats yet. Your first chat shows up here.</p>
+    </div>
+
+    <div class="sidebar__foot">
+      <button class="btn btn--foot" id="syncBtn" type="button">Sync code</button>
+      <a class="btn btn--foot" href="https://github.com/snokfr/nc" target="_blank" rel="noopener noreferrer">Source</a>
+      <p class="storage" id="storageBadge">Loading…</p>
+    </div>
+  </aside>
+
+  <div class="backdrop" id="backdrop" hidden></div>
+
+  <main class="main">
+    <header class="topbar">
+      <button class="btn btn--icon topbar__menu" id="openSidebar" type="button" aria-label="Open chat list">☰</button>
+      <div class="topbar__title">
+        <h1 id="chatTitle">New chat</h1>
+        <span class="tag" id="modelTag">groq</span>
+      </div>
+      <div class="topbar__actions">
+        <button class="btn btn--icon" id="shareBtn" type="button" title="Share this chat" aria-label="Share this chat">↗</button>
+        <button class="btn btn--icon" id="themeBtn" type="button" title="Switch theme" aria-label="Switch theme">◐</button>
+      </div>
+    </header>
+
+    <div class="thread" id="thread">
+      <div class="empty" id="empty">
+        <div class="empty__mark" aria-hidden="true">nc</div>
+        <h2>What should we build?</h2>
+        <p>Ask a question or paste code. Answers stream here and save under your sync code.</p>
+        <div class="prompts" id="prompts">
+          <button class="prompt" type="button" data-prompt="Write a Python script that renames files in a folder to the date they were changed.">
+            Write a Python script that renames files in a folder to the date they were changed.
+          </button>
+          <button class="prompt" type="button" data-prompt="Why does this loop run forever? while (i < 10) { console.log(i); }">
+            Why does this loop run forever? <code>while (i &lt; 10) { console.log(i); }</code>
+          </button>
+          <button class="prompt" type="button" data-prompt="Explain how a hash map works, in simple words.">
+            Explain how a hash map works, in simple words.
+          </button>
+        </div>
+      </div>
+      <div class="messages" id="messages" role="log" aria-live="polite" aria-label="Conversation"></div>
+    </div>
+
+    <div class="composer-wrap">
+      <div class="notice" id="notice" hidden></div>
+      <form class="composer" id="composer" autocomplete="off">
+        <label class="sr-only" for="input">Your message</label>
+        <textarea id="input" rows="1" placeholder="Ask anything, or paste code…" ></textarea>
+        <div class="composer__actions">
+          <button class="btn btn--stop" id="stopBtn" type="button" hidden><span class="stopdot" aria-hidden="true"></span> Stop</button>
+          <button class="btn btn--send" id="sendBtn" type="submit" aria-label="Send message" title="Send">
+            <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M12 19V5M12 5l-6 6M12 5l6 6" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+      </form>
+      <p class="composer__hint" id="composerHint">Enter to send · Shift + Enter for a new line</p>
+    </div>
+  </main>
+</div>
+
+<dialog class="sheet" id="syncDialog" aria-labelledby="syncTitle">
+  <div class="sheet__head">
+    <h2 id="syncTitle">Sync code</h2>
+    <button class="btn btn--icon" type="button" data-close aria-label="Close">✕</button>
+  </div>
+  <div class="sheet__body">
+    <p class="sheet__lead">This code is the key to your chats. Keep it private.</p>
+    <div class="codebox">
+      <code id="syncCodeText">…</code>
+      <button class="btn btn--small" id="copyCodeBtn" type="button">Copy</button>
+    </div>
+    <p class="muted">Anyone who has this code can read these chats. Paste it on another device to load the same chats.</p>
+    <label class="field">
+      <span>Use another code</span>
+      <input id="syncInput" type="text" inputmode="latin" spellcheck="false" placeholder="nc-xxxx-xxxx-xxxx-xxxx">
+    </label>
+    <div class="sheet__row">
+      <button class="btn btn--primary" id="useCodeBtn" type="button">Load these chats</button>
+      <button class="btn btn--danger" id="newCodeBtn" type="button">Make a new code</button>
+    </div>
+    <p class="sheet__note" id="storageNote"></p>
+  </div>
+</dialog>
+
+<dialog class="sheet" id="shareDialog" aria-labelledby="shareTitle">
+  <div class="sheet__head">
+    <h2 id="shareTitle">Share this chat</h2>
+    <button class="btn btn--icon" type="button" data-close aria-label="Close">✕</button>
+  </div>
+  <div class="sheet__body">
+    <p class="sheet__lead" id="shareLead">Anyone with this link can read a copy of this chat.</p>
+    <div class="codebox">
+      <code id="shareLinkText">…</code>
+      <button class="btn btn--small" id="copyShareBtn" type="button">Copy</button>
+    </div>
+    <p class="muted">The copy stays online while the chat exists. Delete the chat to remove it.</p>
+    <div class="sheet__row">
+      <a class="btn btn--ghost" id="openShareBtn" href="#" target="_blank" rel="noopener noreferrer">Open link</a>
+      <button class="btn btn--primary" type="button" data-close>Done</button>
+    </div>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<noscript><p style="padding:24px">nc needs JavaScript to work.</p></noscript>
+
+<script src="assets/config.js"></script>
+<script src="assets/markdown.js"></script>
+<script src="assets/api.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
