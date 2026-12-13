@@ -31,7 +31,7 @@
       case "quota": return "The free AI limit is full for today. Try again tomorrow.";
       case "auth": return "The Worker has no valid AI key. Check the GROQ_API_KEY secret.";
       case "origin": return "This address is not allowed to use the AI. Check the Worker settings.";
-      case "offline": return "No connection to the AI. Check your network and try again.";
+      case "offline": return "No connection to the AI. Check your network. If it is up, paste the new proxy/worker.js in Cloudflare: the page needs the x-jr-session header.";
       case "bad-code": return "That sync code does not look right. It should look like nc-xxxx-xxxx-xxxx-xxxx.";
       case "license": return "The site is locked. Enter your license key again.";
       case "license-missing": return "That key is not on the list. Check the 4 numbers.";
