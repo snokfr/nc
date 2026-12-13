@@ -47,7 +47,8 @@
       case "missing": return "That key is not there any more.";
       case "no-storage": return "The Worker has no KV binding named CHATS.";
       case "full": return "No keys are free. Delete an old key first.";
-      case "offline": return "No connection. Check your network.";
+      case "not-found": return "The Worker is old. Paste proxy/worker.js in Cloudflare and deploy.";
+      case "offline": return "No connection. Check your network. If it is up, paste the new proxy/worker.js in Cloudflare.";
       default: return "That did not work.";
     }
   }
