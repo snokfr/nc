@@ -10,6 +10,19 @@
 
   var el = {
     app: $(".app"),
+    gate: $("#gate"),
+    gateCard: $("#gateCard"),
+    keyStep: $("#keyStep"),
+    pinStep: $("#pinStep"),
+    keyInput: $("#keyInput"),
+    pinInput: $("#pinInput"),
+    pinInput2: $("#pinInput2"),
+    keyGo: $("#keyGo"),
+    pinGo: $("#pinGo"),
+    gateErr: $("#gateErr"),
+    gateTitle: $("#gateTitle"),
+    gateSub: $("#gateSub"),
+    gateTimer: $("#gateTimer"),
     sidebar: $("#sidebar"),
     closeSidebar: $("#closeSidebar"),
     openSidebar: $("#openSidebar"),
@@ -657,6 +670,12 @@
       return saveChat();
     }).catch(function (err) {
       if (state.turn !== turn) return;
+      if (err && (err.code === "license" || err.code === "license-paused")) {
+        bubble.remove();
+        NC.clearSession();
+        showGate(err.code === "license-paused" ? err.message : "The site is locked. Enter your key again.");
+        return;
+      }
       if (err && err.name === "AbortError") {
         if (partial) {
           bubble.finish(partial);
@@ -860,13 +879,167 @@
       state.chats = Array.isArray(chats) ? chats : [];
       renderList();
     }).catch(function (err) {
+      if (err && err.code === "license") {
+        NC.clearSession();
+        showGate("The site is locked. Enter your key again.");
+        return;
+      }
       state.chats = [];
       renderList();
       if (err && err.code === "no-storage") setNotice("Saving is off: add the KV binding named CHATS to the Worker.");
     });
   }
 
+  /* ---------------- license gate ---------------- */
+
+  var gate = { timer: 0, left: 50, code: "" };
+
+  function stopGateTimer() {
+    if (gate.timer) { clearInterval(gate.timer); gate.timer = 0; }
+  }
+
+  function paintTimer() {
+    el.gateTimer.textContent = "Leaving in " + gate.left + " s";
+    el.gateTimer.classList.toggle("gate__timer--low", gate.left <= 10);
+  }
+
+  function startGateTimer() {
+    stopGateTimer();
+    gate.left = 50;
+    paintTimer();
+    gate.timer = setInterval(function () {
+      gate.left -= 1;
+      paintTimer();
+      if (gate.left <= 0) leaveToBlank();
+    }, 1000);
+  }
+
+  function leaveToBlank() {
+    stopGateTimer();
+    el.gate.hidden = true;
+    el.app.hidden = true;
+    try { location.replace("about:blank"); } catch (err) { /* ignore */ }
+  }
+
+  function gateError(message) {
+    el.gateErr.textContent = message || "";
+  }
+
+  function showGate(message) {
+    el.app.hidden = true;
+    el.gate.hidden = false;
+    el.gateTitle.textContent = message ? "Locked" : "Enter your license key";
+    el.gateSub.textContent = message || "A 4-digit key from the owner.";
+    gateError("");
+    el.keyStep.hidden = false;
+    el.pinStep.hidden = true;
+    el.pinInput2.hidden = true;
+    el.keyInput.value = "";
+    el.pinInput.value = "";
+    el.pinInput2.value = "";
+    gate.code = "";
+    startGateTimer();
+    el.keyInput.focus();
+  }
+
+  function unlockUi() {
+    stopGateTimer();
+    el.gate.hidden = true;
+    el.app.hidden = false;
+  }
+
+  function digits(input) {
+    var value = String(input.value || "").replace(/\D/g, "").slice(0, 4);
+    input.value = value;
+    return value;
+  }
+
+  function checkKey() {
+    var code = digits(el.keyInput);
+    if (code.length !== 4) { gateError("The key is 4 numbers."); return; }
+    gateError("");
+
+    NC.licenseCheck(code).then(function (info) {
+      gateError("");
+      gate.code = code;
+      el.keyStep.hidden = true;
+      el.pinStep.hidden = false;
+      el.pinInput.value = "";
+      el.pinInput2.value = "";
+
+      if (info.state === "new") {
+        el.gateTitle.textContent = "Choose a PIN";
+        el.gateSub.textContent = "Type 4 numbers. You use them with this key from now on.";
+        el.pinInput2.hidden = false;
+      } else {
+        el.gateTitle.textContent = "Enter your PIN";
+        el.gateSub.textContent = info.name ? "Welcome back, " + info.name + "." : "Welcome back.";
+        el.pinInput2.hidden = true;
+      }
+
+      startGateTimer();
+      el.pinInput.focus();
+    }).catch(function (err) {
+      if (err && err.code === "not-found") {
+        // The Worker is older than this page: let people in, but say so.
+        unlockUi();
+        start();
+        setNotice("The license check is not on the Worker yet. Paste the latest proxy/worker.js in Cloudflare and deploy.");
+        return;
+      }
+      gateError(err && err.message ? err.message : "That key did not work.");
+    });
+  }
+
+  function checkPin() {
+    var pin = digits(el.pinInput);
+    if (pin.length !== 4) { gateError("The PIN is 4 numbers."); return; }
+
+    if (!el.pinInput2.hidden) {
+      var again = digits(el.pinInput2);
+      if (again !== pin) { gateError("The two PINs are not the same."); return; }
+    }
+
+    gateError("");
+    NC.licenseUnlock(gate.code, pin).then(function (data) {
+      NC.setSession(data.token);
+      unlockUi();
+      start();
+    }).catch(function (err) {
+      gateError(err && err.message ? err.message : "That PIN did not work.");
+      if (err && err.code === "license-missing") { showGate(); return; }
+      if (err && err.code === "wrong-pin") {
+        el.pinInput.value = "";
+        el.pinInput.focus();
+      }
+    });
+  }
+
+  function boot() {
+    if (NC.demo || /^#s=/.test(location.hash) || !NC.hasWorker) {
+      unlockUi();
+      start();
+      return;
+    }
+    if (!NC.getSession()) { showGate(); return; }
+    NC.checkSession().then(function () {
+      unlockUi();
+      start();
+    }).catch(function (err) {
+      if (err && err.code === "not-found") {
+        unlockUi();
+        start();
+        setNotice("The license check is not on the Worker yet. Paste the latest proxy/worker.js in Cloudflare and deploy.");
+        return;
+      }
+      NC.clearSession();
+      showGate(err && err.code === "license-paused" ? err.message : "");
+    });
+  }
+
   function start() {
+    if (start._done) return;
+    start._done = true;
     applyTheme(NC.getTheme());
     el.modelTag.textContent = NC.modelLabel;
 
@@ -920,5 +1093,16 @@
   el.newChatBtn.addEventListener("click", newChat);
   el.sharedNewBtn.addEventListener("click", function () { newChat(); });
 
-  start();
+  el.gateCard.addEventListener("submit", function (event) {
+    event.preventDefault();
+    if (!el.keyStep.hidden) checkKey();
+    else checkPin();
+  });
+  el.keyGo.addEventListener("click", checkKey);
+  el.pinGo.addEventListener("click", checkPin);
+  el.keyInput.addEventListener("input", startGateTimer);
+  el.pinInput.addEventListener("input", startGateTimer);
+  el.pinInput2.addEventListener("input", startGateTimer);
+
+  boot();
 })();

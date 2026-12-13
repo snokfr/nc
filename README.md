@@ -119,6 +119,24 @@ assets/config.js      the one line you edit: the Worker address
 proxy/worker.js       the Cloudflare Worker
 ```
 
+## Licenses and the admin page
+
+The page asks for a license key before it opens. A key is 4 numbers. The first
+person who uses a key picks a 4-number PIN, and the key asks for that PIN after
+that. A key that is paused, deleted or unknown does not open the site.
+
+- Admin page: https://snokfr.github.io/nc/a
+- Admin PIN: `2001` by default. Change it with the Worker variable `ADMIN_PIN`.
+- The admin can make a key, name it, rename it, pause it, reset its PIN and delete it.
+- The server checks the license too: `/api/chat` and `/api/chats` answer 401 without a valid session.
+- A session lasts 30 days in that browser.
+- The key screen has a 50 second timer. If nothing is typed, the tab goes to `about:blank`.
+- Shared links still open for people who have no key. That is the point of a share link.
+
+Be honest about the strength: a 4-digit key has only 10,000 values, so it is a
+light lock, not a vault. The Worker limits tries per address, but a patient
+person can still guess. Keep private chats out of the page.
+
 ## Text only, for now
 
 The page sends text only. The free model `openai/gpt-oss-120b` does not read images.

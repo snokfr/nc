@@ -14,7 +14,33 @@
 </head>
 <body>
 
-<div class="app">
+<div class="gate" id="gate" hidden>
+  <form class="gate__card" id="gateCard" autocomplete="off">
+    <div class="gate__brand" aria-hidden="true">
+      <span class="brand__mark">JJ</span>
+      <span class="brand__word">jarvis jr</span>
+    </div>
+
+    <h1 class="gate__title" id="gateTitle">Enter your license key</h1>
+    <p class="gate__sub" id="gateSub">A 4-digit key from the owner.</p>
+
+    <div class="gate__step" id="keyStep">
+      <input id="keyInput" class="gate__code" type="text" inputmode="numeric" maxlength="4" autocomplete="one-time-code" placeholder="0000" aria-label="License key">
+      <button class="btn btn--primary gate__go" type="button" id="keyGo">Continue</button>
+    </div>
+
+    <div class="gate__step" id="pinStep" hidden>
+      <input id="pinInput" class="gate__code" type="password" inputmode="numeric" maxlength="4" placeholder="PIN" aria-label="PIN">
+      <input id="pinInput2" class="gate__code" type="password" inputmode="numeric" maxlength="4" placeholder="again" aria-label="Repeat PIN" hidden>
+      <button class="btn btn--primary gate__go" type="button" id="pinGo">Unlock</button>
+    </div>
+
+    <p class="gate__err" id="gateErr" role="alert"></p>
+    <p class="gate__timer" id="gateTimer">Leaving in 50 s</p>
+  </form>
+</div>
+
+<div class="app" id="app" hidden>
 
   <aside class="sidebar" id="sidebar" aria-label="Your chats">
     <div class="sidebar__top">

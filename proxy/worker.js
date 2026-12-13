@@ -30,6 +30,14 @@ const MAX_INDEX = 300;
 const WINDOW_MS = 60_000;
 const WINDOW_MAX = 12;
 
+const ADMIN_PIN_DEFAULT = "2001";
+const SESSION_DAYS = 30;
+const ADMIN_MINUTES = 120;
+const KEY_WINDOW_MS = 60_000;
+const KEY_WINDOW_MAX = 12;
+const ADMIN_WINDOW_MS = 600_000;
+const ADMIN_WINDOW_MAX = 6;
+
 const SYSTEM = [
   "You are Jarvis Jr, a friendly assistant for questions, code and school work.",
   "Always answer the question that was asked. If the question is unclear or short, say what you think it means, then answer it. Never answer a different question and never leave it unanswered.",
@@ -42,6 +50,8 @@ const SYSTEM = [
 ].join(" ");
 
 const hits = new Map();
+const keyHits = new Map();
+const adminHits = new Map();
 
 export default {
   async fetch(request, env) {
@@ -62,6 +72,20 @@ export default {
           storage: Boolean(env.CHATS),
           model: env.MODEL || DEFAULT_MODEL
         }, 200, origin, true);
+      }
+
+      if (url.pathname.startsWith("/api/license/")) {
+        return await handleLicense(request, url, env, origin);
+      }
+
+      if (url.pathname.startsWith("/api/admin/")) {
+        return await handleAdmin(request, url, env, origin);
+      }
+
+      // Everything else that costs the AI key or touches a chat needs a licence.
+      if (url.pathname.startsWith("/api/chat") || url.pathname.startsWith("/api/chats")) {
+        const gate = await requireLicense(request, env, origin);
+        if (gate) return gate;
       }
 
       if (url.pathname === "/api/chat" && request.method === "POST") {
@@ -380,6 +404,243 @@ async function readShare(env, shareId, origin) {
   return reply({
     chat: { title: share.title, messages: share.messages, createdAt: share.createdAt }
   }, 200, origin, true);
+}
+
+/* ---------------- licences ---------------- */
+
+async function sha256Hex(text) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function hashPin(env, code, pin) {
+  return sha256Hex(`${env.NC_PEPPER || "jr"}:pin:${code}:${pin}`);
+}
+
+function randomToken(bytes) {
+  const abc = "abcdefghijkmnpqrstuvwxyz23456789";
+  const raw = new Uint8Array(bytes);
+  crypto.getRandomValues(raw);
+  return [...raw].map((b) => abc[b % abc.length]).join("");
+}
+
+function limit(map, key, windowMs, max) {
+  const now = Date.now();
+  const list = (map.get(key) || []).filter((t) => now - t < windowMs);
+  if (list.length >= max) {
+    map.set(key, list);
+    return false;
+  }
+  list.push(now);
+  map.set(key, list);
+  if (map.size > 4000) map.clear();
+  return true;
+}
+
+function clientIp(request) {
+  return request.headers.get("CF-Connecting-IP") || "unknown";
+}
+
+async function safeJson(request) {
+  try { return await request.json(); } catch (err) { return null; }
+}
+
+async function readLicense(env, code) {
+  const raw = await env.CHATS.get(`lic:${code}`);
+  if (!raw) return null;
+  try { return JSON.parse(raw); } catch (err) { return null; }
+}
+
+function publicLicense(lic) {
+  return {
+    code: lic.code,
+    name: lic.name || "",
+    paused: Boolean(lic.paused),
+    hasPin: Boolean(lic.pin),
+    createdAt: lic.createdAt || 0,
+    lastUsed: lic.lastUsed || 0
+  };
+}
+
+async function sessionCode(request, env) {
+  const token = request.headers.get("x-jr-session") || "";
+  if (!/^[a-z0-9]{12,64}$/.test(token)) return null;
+  const raw = await env.CHATS.get(`sess:${token}`);
+  if (!raw) return null;
+  try {
+    const row = JSON.parse(raw);
+    return row.exp > Date.now() ? row.code : null;
+  } catch (err) { return null; }
+}
+
+async function requireLicense(request, env, origin) {
+  const code = await sessionCode(request, env);
+  if (!code) return reply({ error: "license" }, 401, origin, true);
+  const lic = await readLicense(env, code);
+  if (!lic) return reply({ error: "license" }, 401, origin, true);
+  if (lic.paused) return reply({ error: "license-paused" }, 403, origin, true);
+  return null;
+}
+
+async function handleLicense(request, url, env, origin) {
+  const store = requireStore(env, origin);
+  if (store) return store;
+
+  const ip = clientIp(request);
+
+  if (url.pathname === "/api/license/check" && request.method === "POST") {
+    if (!limit(keyHits, "c:" + ip, KEY_WINDOW_MS, KEY_WINDOW_MAX)) return reply({ error: "rate" }, 429, origin, true);
+    const body = await safeJson(request);
+    const code = String((body && body.code) || "").trim();
+    if (!/^\d{4}$/.test(code)) return reply({ error: "license-missing" }, 400, origin, true);
+
+    const lic = await readLicense(env, code);
+    if (!lic) return reply({ error: "license-missing" }, 404, origin, true);
+    if (lic.paused) return reply({ error: "license-paused" }, 403, origin, true);
+
+    return reply({ state: lic.pin ? "pin" : "new", name: lic.name || "" }, 200, origin, true);
+  }
+
+  if (url.pathname === "/api/license/unlock" && request.method === "POST") {
+    if (!limit(keyHits, "u:" + ip, KEY_WINDOW_MS, KEY_WINDOW_MAX)) return reply({ error: "rate" }, 429, origin, true);
+    const body = await safeJson(request);
+    const code = String((body && body.code) || "").trim();
+    const pin = String((body && body.pin) || "").trim();
+    if (!/^\d{4}$/.test(code) || !/^\d{4}$/.test(pin)) return reply({ error: "wrong-pin" }, 400, origin, true);
+
+    const lic = await readLicense(env, code);
+    if (!lic) return reply({ error: "license-missing" }, 404, origin, true);
+    if (lic.paused) return reply({ error: "license-paused" }, 403, origin, true);
+
+    if (!lic.pin) {
+      lic.pin = await hashPin(env, code, pin);
+    } else if (lic.pin !== (await hashPin(env, code, pin))) {
+      return reply({ error: "wrong-pin" }, 401, origin, true);
+    }
+
+    lic.lastUsed = Date.now();
+    await env.CHATS.put(`lic:${code}`, JSON.stringify(lic));
+
+    const token = randomToken(18);
+    await env.CHATS.put(`sess:${token}`, JSON.stringify({ code, exp: Date.now() + SESSION_DAYS * 86400000 }), { expirationTtl: SESSION_DAYS * 86400 });
+
+    return reply({ token, name: lic.name || "", code }, 200, origin, true);
+  }
+
+  if (url.pathname === "/api/license/session" && request.method === "GET") {
+    const code = await sessionCode(request, env);
+    if (!code) return reply({ error: "license" }, 401, origin, true);
+    const lic = await readLicense(env, code);
+    if (!lic) return reply({ error: "license" }, 401, origin, true);
+    if (lic.paused) return reply({ error: "license-paused" }, 403, origin, true);
+    return reply({ ok: true, name: lic.name || "", code }, 200, origin, true);
+  }
+
+  return reply({ error: "not-found" }, 404, origin, true);
+}
+
+/* ---------------- admin ---------------- */
+
+async function adminOk(request, env) {
+  const token = request.headers.get("x-jr-admin") || "";
+  if (!/^[a-z0-9]{12,64}$/.test(token)) return false;
+  const raw = await env.CHATS.get(`adm:${token}`);
+  if (!raw) return false;
+  try {
+    const row = JSON.parse(raw);
+    return row.exp > Date.now();
+  } catch (err) { return false; }
+}
+
+async function listLicenses(env) {
+  const out = [];
+  let cursor;
+  for (let page = 0; page < 5; page += 1) {
+    const pageData = await env.CHATS.list({ prefix: "lic:", limit: 200, cursor });
+    for (const key of pageData.keys) {
+      const lic = await readLicense(env, key.name.slice(4));
+      if (lic) out.push(publicLicense(lic));
+    }
+    if (pageData.list_complete) break;
+    cursor = pageData.cursor;
+  }
+  out.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  return out;
+}
+
+async function newLicenseCode(env) {
+  const raw = new Uint32Array(1);
+  for (let i = 0; i < 40; i += 1) {
+    crypto.getRandomValues(raw);
+    const code = String(1000 + (raw[0] % 9000));
+    if (!(await env.CHATS.get(`lic:${code}`))) return code;
+  }
+  return null;
+}
+
+async function handleAdmin(request, url, env, origin) {
+  const store = requireStore(env, origin);
+  if (store) return store;
+
+  if (url.pathname === "/api/admin/login" && request.method === "POST") {
+    if (!limit(adminHits, clientIp(request), ADMIN_WINDOW_MS, ADMIN_WINDOW_MAX)) {
+      return reply({ error: "rate" }, 429, origin, true);
+    }
+    const body = await safeJson(request);
+    const pin = String((body && body.pin) || "").trim();
+    if (!pin || pin !== String(env.ADMIN_PIN || ADMIN_PIN_DEFAULT)) {
+      return reply({ error: "wrong-pin" }, 401, origin, true);
+    }
+    const token = randomToken(20);
+    await env.CHATS.put(`adm:${token}`, JSON.stringify({ exp: Date.now() + ADMIN_MINUTES * 60000 }), { expirationTtl: ADMIN_MINUTES * 60 });
+    return reply({ token }, 200, origin, true);
+  }
+
+  if (!(await adminOk(request, env))) {
+    return reply({ error: "admin" }, 401, origin, true);
+  }
+
+  if (url.pathname === "/api/admin/licenses" && request.method === "GET") {
+    return reply({ licenses: await listLicenses(env) }, 200, origin, true);
+  }
+
+  if (url.pathname === "/api/admin/licenses" && request.method === "POST") {
+    const body = await safeJson(request);
+    const name = String((body && body.name) || "").slice(0, 60);
+    const code = await newLicenseCode(env);
+    if (!code) return reply({ error: "full" }, 507, origin, true);
+    const lic = { code, name, pin: "", paused: false, createdAt: Date.now(), lastUsed: 0 };
+    await env.CHATS.put(`lic:${code}`, JSON.stringify(lic));
+    return reply({ license: publicLicense(lic) }, 200, origin, true);
+  }
+
+  const match = /^\/api\/admin\/licenses\/(\d{4})(\/pin)?$/.exec(url.pathname);
+  if (match) {
+    const code = match[1];
+    const lic = await readLicense(env, code);
+    if (!lic) return reply({ error: "missing" }, 404, origin, true);
+
+    if (match[2] && request.method === "POST") {
+      lic.pin = "";
+      await env.CHATS.put(`lic:${code}`, JSON.stringify(lic));
+      return reply({ license: publicLicense(lic) }, 200, origin, true);
+    }
+
+    if (request.method === "POST" || request.method === "PUT") {
+      const body = await safeJson(request);
+      if (body && typeof body.name === "string") lic.name = body.name.slice(0, 60);
+      if (body && typeof body.paused === "boolean") lic.paused = body.paused;
+      await env.CHATS.put(`lic:${code}`, JSON.stringify(lic));
+      return reply({ license: publicLicense(lic) }, 200, origin, true);
+    }
+
+    if (request.method === "DELETE") {
+      await env.CHATS.delete(`lic:${code}`);
+      return reply({ ok: true }, 200, origin, true);
+    }
+  }
+
+  return reply({ error: "not-found" }, 404, origin, true);
 }
 
 function randomId(bytes) {

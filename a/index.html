@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis Jr — admin</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="dark light">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%237c8cff'/%3E%3Ctext x='32' y='43' font-family='system-ui,sans-serif' font-size='25' font-weight='700' text-anchor='middle' fill='%230a0b0d'%3EJJ%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="../assets/app.css">
+<link rel="stylesheet" href="../assets/admin.css">
+</head>
+<body class="admin">
+
+<main class="admin__wrap">
+  <header class="admin__head">
+    <div class="brand" aria-hidden="true">
+      <span class="brand__mark">JJ</span>
+      <span class="brand__word">jarvis jr</span>
+    </div>
+    <div class="admin__head-right">
+      <span class="tag">admin</span>
+      <button class="btn btn--icon" id="themeBtn" type="button" aria-label="Switch theme">◐</button>
+      <button class="btn btn--ghost" id="logoutBtn" type="button" hidden>Log out</button>
+    </div>
+  </header>
+
+  <section class="panel" id="loginPanel">
+    <h1 class="panel__title">Admin PIN</h1>
+    <p class="panel__sub">Type the admin PIN to manage license keys.</p>
+    <form class="admin__row" id="loginForm">
+      <input id="adminPin" class="gate__code" type="password" inputmode="numeric" maxlength="4" placeholder="PIN" aria-label="Admin PIN" autocomplete="off">
+      <button class="btn btn--primary" type="submit">Enter</button>
+    </form>
+    <p class="admin__err" id="loginErr" role="alert"></p>
+  </section>
+
+  <section id="adminPanel" hidden>
+    <div class="panel">
+      <h1 class="panel__title">Make a license key</h1>
+      <p class="panel__sub">Each key is 4 numbers. The first person who uses a key picks its PIN.</p>
+      <form class="admin__row" id="newForm">
+        <input id="newName" type="text" maxlength="60" placeholder="Name for this key, e.g. Sam" aria-label="Name for this key">
+        <button class="btn btn--primary" type="submit">Generate key</button>
+      </form>
+      <p class="admin__made" id="madeKey" hidden></p>
+    </div>
+
+    <div class="panel">
+      <div class="panel__row">
+        <h2 class="panel__title">Keys <span class="muted" id="countLabel"></span></h2>
+        <button class="btn btn--small" id="refreshBtn" type="button">Refresh</button>
+      </div>
+      <div class="admin__list" id="licenseList"></div>
+      <p class="muted" id="listEmpty" hidden>No keys yet. Make one above.</p>
+      <p class="admin__err" id="listErr" role="alert"></p>
+    </div>
+  </section>
+</main>
+
+<script src="../assets/config.js"></script>
+<script src="../assets/admin.js"></script>
+</body>
+</html>

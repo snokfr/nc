@@ -33,6 +33,12 @@
       case "origin": return "This address is not allowed to use the AI. Check the Worker settings.";
       case "offline": return "No connection to the AI. Check your network and try again.";
       case "bad-code": return "That sync code does not look right. It should look like nc-xxxx-xxxx-xxxx-xxxx.";
+      case "license": return "The site is locked. Enter your license key again.";
+      case "license-missing": return "That key is not on the list. Check the 4 numbers.";
+      case "license-paused": return "This key is paused. Ask the owner to turn it back on.";
+      case "wrong-pin": return "That PIN is not right.";
+      case "admin": return "The admin session ended. Log in again.";
+      case "full": return "No keys are free. Delete an old key first.";
       default: return "That did not work. Try again.";
     }
   }
@@ -90,7 +96,53 @@
   /* ---------- remote storage ---------- */
 
   function headers() {
-    return { "content-type": "application/json", "x-nc-code": getCode() };
+    var out = { "content-type": "application/json", "x-nc-code": getCode() };
+    var token = getSession();
+    if (token) out["x-jr-session"] = token;
+    return out;
+  }
+
+  /* ---------- license session ---------- */
+
+  var SESSION_KEY = "jr.session";
+
+  function getSession() {
+    try { return localStorage.getItem(SESSION_KEY) || ""; } catch (err) { return ""; }
+  }
+
+  function setSession(token) {
+    try { localStorage.setItem(SESSION_KEY, token); } catch (err) { /* ignore */ }
+  }
+
+  function clearSession() {
+    try { localStorage.removeItem(SESSION_KEY); } catch (err) { /* ignore */ }
+  }
+
+  function licenseRequest(path, body) {
+    if (!WORKER) return Promise.reject(new NCError("no-worker"));
+    var opts = { method: body ? "POST" : "GET" };
+    if (body) {
+      opts.headers = { "content-type": "application/json" };
+      opts.body = JSON.stringify(body);
+    }
+    return fetch(WORKER + path, opts).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        if (!res.ok) throw new NCError(data.error || "server", messageFor(data.error));
+        return data;
+      });
+    }, function () { throw new NCError("offline"); });
+  }
+
+  function licenseCheck(code) {
+    return licenseRequest("/api/license/check", { code: code });
+  }
+
+  function licenseUnlock(code, pin) {
+    return licenseRequest("/api/license/unlock", { code: code, pin: pin });
+  }
+
+  function checkSession() {
+    return licenseRequest("/api/license/session").then(function () { return true; });
   }
 
   function request(path, method, body) {
@@ -316,6 +368,12 @@
     getCode: getCode,
     setCode: setCode,
     newCode: newCode,
+    getSession: getSession,
+    setSession: setSession,
+    clearSession: clearSession,
+    licenseCheck: licenseCheck,
+    licenseUnlock: licenseUnlock,
+    checkSession: checkSession,
     getTheme: getTheme,
     setTheme: setTheme,
     store: DEMO || !WORKER ? local : remote,

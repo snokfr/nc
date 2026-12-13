@@ -102,6 +102,94 @@ button, input, textarea { font: inherit; color: inherit; }
   border-radius: 8px;
 }
 
+/* ---------- license gate ---------- */
+
+.gate {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--bg);
+}
+
+.gate__card {
+  width: min(400px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 30px 26px 22px;
+  text-align: center;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+
+.gate__brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.gate__title {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.gate__sub {
+  margin: 0 0 16px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
+.gate__step {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  align-items: stretch;
+}
+
+.gate__code {
+  width: 160px;
+  padding: 12px 8px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 22px;
+  letter-spacing: 0.3em;
+  text-indent: 0.3em;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+  outline: none;
+}
+.gate__code::placeholder { color: var(--text-faint); letter-spacing: 0.2em; }
+.gate__code:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+
+.gate__go { padding: 0 16px; }
+
+.gate__err {
+  min-height: 18px;
+  margin: 14px 0 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--danger);
+}
+
+.gate__timer {
+  margin: 4px 0 0;
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+.gate__timer--low { color: var(--danger); }
+
 /* ---------- shell ---------- */
 
 .app {
